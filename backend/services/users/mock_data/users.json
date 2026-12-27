@@ -1,0 +1,136 @@
+{
+  "profiles": {
+    "me": {
+      "id": "me",
+      "name": "You",
+      "nick": "me",
+      "rank": "3.5",
+      "avatar": "Y",
+      "email": "you@example.com",
+      "firstName": "Demo",
+      "lastName": "Player",
+      "nickname": "Demo",
+      "bio": "Weekend player, working on my Vibora."
+    },
+    "p1": {
+      "id": "p1",
+      "name": "Amar Kadić",
+      "nick": "Amo",
+      "rank": "3.5",
+      "avatar": "A",
+      "email": null,
+      "firstName": "Amar",
+      "lastName": "Kadić",
+      "nickname": "Amo",
+      "bio": null
+    },
+    "p2": {
+      "id": "p2",
+      "name": "Lejla Hodžić",
+      "nick": "Lee",
+      "rank": "3.0",
+      "avatar": "L",
+      "email": null,
+      "firstName": "Lejla",
+      "lastName": "Hodžić",
+      "nickname": "Lee",
+      "bio": null
+    },
+    "p3": {
+      "id": "p3",
+      "name": "Nedim Spahić",
+      "nick": "Spaha",
+      "rank": "4.0",
+      "avatar": "N",
+      "email": null,
+      "firstName": "Nedim",
+      "lastName": "Spahić",
+      "nickname": "Spaha",
+      "bio": null
+    },
+    "p4": {
+      "id": "p4",
+      "name": "Selma Begić",
+      "nick": "Selma",
+      "rank": "2.5",
+      "avatar": "S",
+      "email": null,
+      "firstName": "Selma",
+      "lastName": "Begić",
+      "nickname": "Selma",
+      "bio": null
+    },
+    "p5": {
+      "id": "p5",
+      "name": "Faris Tanović",
+      "nick": "Faro",
+      "rank": "3.5",
+      "avatar": "F",
+      "email": null,
+      "firstName": "Faris",
+      "lastName": "Tanović",
+      "nickname": "Faro",
+      "bio": null
+    },
+    "p6": {
+      "id": "p6",
+      "name": "Maja Delić",
+      "nick": "Maja",
+      "rank": "4.5",
+      "avatar": "M",
+      "email": null,
+      "firstName": "Maja",
+      "lastName": "Delić",
+      "nickname": "Maja",
+      "bio": null
+    },
+    "p7": {
+      "id": "p7",
+      "name": "Kenan Zolj",
+      "nick": "Kenza",
+      "rank": "3.0",
+      "avatar": "K",
+      "email": null,
+      "firstName": "Kenan",
+      "lastName": "Zolj",
+      "nickname": "Kenza",
+      "bio": null
+    },
+    "p8": {
+      "id": "p8",
+      "name": "Dina Softić",
+      "nick": "Din",
+      "rank": "2.0",
+      "avatar": "D",
+      "email": null,
+      "firstName": "Dina",
+      "lastName": "Softić",
+      "nickname": "Din",
+      "bio": null
+    },
+    "p9": {
+      "id": "p9",
+      "name": "Haris Mulaosmanović",
+      "nick": "Muli",
+      "rank": "5.0",
+      "avatar": "H",
+      "email": null,
+      "firstName": "Haris",
+      "lastName": "Mulaosmanović",
+      "nickname": "Muli",
+      "bio": null
+    },
+    "p10": {
+      "id": "p10",
+      "name": "Ema Krajišnik",
+      "nick": "Emi",
+      "rank": "3.5",
+      "avatar": "E",
+      "email": null,
+      "firstName": "Ema",
+      "lastName": "Krajišnik",
+      "nickname": "Emi",
+      "bio": null
+    }
+  }
+}

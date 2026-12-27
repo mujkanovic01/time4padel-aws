@@ -1,0 +1,23 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "time4padel-shared"
+version = "0.1.0"
+description = "Shared utilities for Time4Padel backend services"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.110",
+    "pydantic>=2.6",
+    "pydantic-settings>=2.2",
+    "python-jose[cryptography]>=3.3",
+    "httpx>=0.27",
+]
+classifiers = ["Private :: Do Not Upload"]
+
+[project.optional-dependencies]
+dev = ["types-python-jose"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/time4padel_shared"]

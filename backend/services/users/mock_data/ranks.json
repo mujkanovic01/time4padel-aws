@@ -1,0 +1,15 @@
+[
+  { "v": "1.0", "name": "Absolute Beginner", "desc": "Just starting out. Know the basic rules but struggle to hit the ball consistently over the net.", "tier": 1 },
+  { "v": "1.5", "name": "Beginner", "desc": "Maintain a very slow rally from the baseline but no control over direction. Rarely use the walls.", "tier": 1 },
+  { "v": "2.0", "name": "Advanced Beginner", "desc": "Consistent serve, occasional net play, feel stuck when the ball hits the glass.", "tier": 2 },
+  { "v": "2.5", "name": "Improving Beginner", "desc": "Starting to use the back glass. Basic volleys, no power or depth yet.", "tier": 2 },
+  { "v": "3.0", "name": "Lower Intermediate", "desc": "Sustain medium-paced rally. Understand net vs. baseline. Learning the Bandeja.", "tier": 3 },
+  { "v": "3.5", "name": "Intermediate", "desc": "Comfortable with glass walls for defense. Deeper volleys, direct shots to feet.", "tier": 3 },
+  { "v": "4.0", "name": "High Intermediate", "desc": "Reliable Vibora. Finish points with power. Few unforced errors on easy balls.", "tier": 4 },
+  { "v": "4.5", "name": "Performance Intermediate", "desc": "Vary pace (lobs, chiquitas). Defend off side glass. High physical stamina.", "tier": 4 },
+  { "v": "5.0", "name": "Advanced", "desc": "Total technical control. Bajada with high speed. Consistent Par 3 (kick smash).", "tier": 5 },
+  { "v": "5.5", "name": "Competitive", "desc": "High intensity. Top-tier local tournaments. Complex tactics like 'the fridge'.", "tier": 5 },
+  { "v": "6.0", "name": "Elite", "desc": "Top regional/national. Error-free under pressure. Semi-pro conditioning.", "tier": 6 },
+  { "v": "6.5", "name": "Professional", "desc": "FIP / Premier Padel qualifiers. Top few hundred in the world.", "tier": 7 },
+  { "v": "7.0", "name": "World Class", "desc": "Absolute peak. Main-draw professional player.", "tier": 7 }
+]

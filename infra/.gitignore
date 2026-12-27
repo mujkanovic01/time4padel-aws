@@ -1,0 +1,22 @@
+# CDK build output
+cdk/cdk.out/
+cdk/cdk.context.json
+
+# Python virtual environments
+cdk/.venv/
+**/__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Local environment / secrets
+.env
+.env.*
+!.env.example
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/
+
+# Logs
+*.log

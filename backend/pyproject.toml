@@ -1,0 +1,68 @@
+[project]
+name = "time4padel-workspace"
+version = "0.0.0"
+description = "Workspace root for Time4Padel backend services"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "ruff>=0.4",
+    "mypy>=1.9",
+    "httpx[cli]>=0.27",
+    "uvicorn[standard]>=0.27",
+    "pydantic>=2.6",
+    "mypy-extensions>=1.0",
+    "types-python-jose>=3.3",
+]
+
+[tool.uv]
+workspace = { members = [
+    "shared/time4padel_shared",
+    "services/users",
+    "services/venues",
+    "services/bookings",
+    "services/admin",
+    "gateway",
+] }
+
+[tool.mypy]
+# Services each use a top-level package name `app`; typecheck one service at a time
+# (see Makefile `mypy` target) to avoid duplicate-module errors.
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+warn_unused_ignores = true
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = [
+    "shared/time4padel_shared/src",
+    "services/users/app",
+    "services/venues/app",
+    "services/bookings/app",
+    "services/admin/app",
+]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle
+    "W",   # pycodestyle
+    "F",   # Pyflakes
+    "I",   # isort
+    "B",   # bugbear
+    "UP",  # pyupgrade
+    "RUF", # ruff
+    "ANN", # annotations
+]
+ignore = [
+    "ANN101",  # self type
+    "ANN102",  # cls type
+    "ANN204",  # return type of __init__ (verbose)
+    "B008",   # function call in default (FastAPI Depends/Query)
+]
+per-file-ignores = { "__init__.py" = ["F401"] }
+
+[tool.ruff.lint.isort]
+known-first-party = ["time4padel_shared", "app"]

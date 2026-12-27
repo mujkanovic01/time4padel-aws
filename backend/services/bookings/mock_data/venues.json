@@ -1,0 +1,256 @@
+[
+  {
+    "id": "v1",
+    "name": "Ilidža Padel Club",
+    "neighborhood": "Ilidža",
+    "distance": 3.2,
+    "rating": 4.8,
+    "reviews": 214,
+    "courts": 4,
+    "indoor": 3,
+    "outdoor": 1,
+    "openHours": {
+      "open": 7,
+      "close": 23
+    },
+    "prices": {
+      "30": 12,
+      "60": 22,
+      "90": 30,
+      "120": 38
+    },
+    "amenities": [
+      "Parking",
+      "Showers",
+      "Pro shop",
+      "Café"
+    ],
+    "address": "Butmirska cesta 18, Ilidža",
+    "courtList": [
+      {
+        "id": "c1",
+        "name": "Court 1",
+        "type": "Indoor",
+        "surface": "Blue mesh"
+      },
+      {
+        "id": "c2",
+        "name": "Court 2",
+        "type": "Indoor",
+        "surface": "Blue mesh"
+      },
+      {
+        "id": "c3",
+        "name": "Court 3",
+        "type": "Indoor",
+        "surface": "Green mesh"
+      },
+      {
+        "id": "c4",
+        "name": "Court 4",
+        "type": "Outdoor",
+        "surface": "Blue mesh"
+      }
+    ]
+  },
+  {
+    "id": "v2",
+    "name": "Skenderijaa Sport",
+    "neighborhood": "Centar",
+    "distance": 1.4,
+    "rating": 4.6,
+    "reviews": 158,
+    "courts": 3,
+    "indoor": 3,
+    "outdoor": 0,
+    "openHours": {
+      "open": 8,
+      "close": 24
+    },
+    "prices": {
+      "30": 14,
+      "60": 26,
+      "90": 36,
+      "120": 44
+    },
+    "amenities": [
+      "Parking",
+      "Locker rooms",
+      "Café"
+    ],
+    "address": "Terezija bb, Sarajevo",
+    "courtList": [
+      {
+        "id": "c1",
+        "name": "Court A",
+        "type": "Indoor",
+        "surface": "Blue mesh"
+      },
+      {
+        "id": "c2",
+        "name": "Court B",
+        "type": "Indoor",
+        "surface": "Blue mesh"
+      },
+      {
+        "id": "c3",
+        "name": "Court C",
+        "type": "Indoor",
+        "surface": "Red mesh"
+      }
+    ]
+  },
+  {
+    "id": "v3",
+    "name": "Vogošća Racquet",
+    "neighborhood": "Vogošća",
+    "distance": 6.1,
+    "rating": 4.4,
+    "reviews": 92,
+    "courts": 2,
+    "indoor": 1,
+    "outdoor": 1,
+    "openHours": {
+      "open": 9,
+      "close": 22
+    },
+    "prices": {
+      "30": 10,
+      "60": 18,
+      "90": 26,
+      "120": 32
+    },
+    "amenities": [
+      "Parking",
+      "Showers"
+    ],
+    "address": "Igmanska 34, Vogošća",
+    "courtList": [
+      {
+        "id": "c1",
+        "name": "Court 1",
+        "type": "Indoor",
+        "surface": "Green mesh"
+      },
+      {
+        "id": "c2",
+        "name": "Court 2",
+        "type": "Outdoor",
+        "surface": "Blue mesh"
+      }
+    ]
+  },
+  {
+    "id": "v4",
+    "name": "Stup Arena Padel",
+    "neighborhood": "Novo Sarajevo",
+    "distance": 4.7,
+    "rating": 4.7,
+    "reviews": 176,
+    "courts": 6,
+    "indoor": 4,
+    "outdoor": 2,
+    "openHours": {
+      "open": 7,
+      "close": 23
+    },
+    "prices": {
+      "30": 13,
+      "60": 24,
+      "90": 32,
+      "120": 40
+    },
+    "amenities": [
+      "Parking",
+      "Showers",
+      "Pro shop",
+      "Café",
+      "Coaching"
+    ],
+    "address": "Bulevar Meše Selimovića 2, Stup",
+    "courtList": [
+      {
+        "id": "c1",
+        "name": "Court 1",
+        "type": "Indoor",
+        "surface": "Blue mesh"
+      },
+      {
+        "id": "c2",
+        "name": "Court 2",
+        "type": "Indoor",
+        "surface": "Blue mesh"
+      },
+      {
+        "id": "c3",
+        "name": "Court 3",
+        "type": "Indoor",
+        "surface": "Green mesh"
+      },
+      {
+        "id": "c4",
+        "name": "Court 4",
+        "type": "Indoor",
+        "surface": "Blue mesh"
+      },
+      {
+        "id": "c5",
+        "name": "Court 5",
+        "type": "Outdoor",
+        "surface": "Blue mesh"
+      },
+      {
+        "id": "c6",
+        "name": "Court 6",
+        "type": "Outdoor",
+        "surface": "Green mesh"
+      }
+    ]
+  },
+  {
+    "id": "v5",
+    "name": "Otoka Padel House",
+    "neighborhood": "Novi Grad",
+    "distance": 2.8,
+    "rating": 4.5,
+    "reviews": 123,
+    "courts": 3,
+    "indoor": 2,
+    "outdoor": 1,
+    "openHours": {
+      "open": 8,
+      "close": 23
+    },
+    "prices": {
+      "30": 11,
+      "60": 20,
+      "90": 28,
+      "120": 36
+    },
+    "amenities": [
+      "Showers",
+      "Café"
+    ],
+    "address": "Džemala Bijedića 160, Otoka",
+    "courtList": [
+      {
+        "id": "c1",
+        "name": "Court 1",
+        "type": "Indoor",
+        "surface": "Blue mesh"
+      },
+      {
+        "id": "c2",
+        "name": "Court 2",
+        "type": "Indoor",
+        "surface": "Blue mesh"
+      },
+      {
+        "id": "c3",
+        "name": "Court 3",
+        "type": "Outdoor",
+        "surface": "Green mesh"
+      }
+    ]
+  }
+]
