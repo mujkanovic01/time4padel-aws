@@ -360,7 +360,10 @@ class DynamoBookingStore:
                 "Only the host can invite players",
                 status_code=status.HTTP_403_FORBIDDEN,
             )
-        raw_pl = r0.get("players", [])
+        # Players can join a public match directly, so its own list is the one to extend.
+        is_public = str(r0.get("visibility", "")) == "public"
+        match = self.get_public_match(rid) if is_public else None
+        raw_pl = (match or r0).get("players", [])
         players: list[str] = [str(p) for p in raw_pl] if isinstance(raw_pl, list) else []
         if len(players) >= 4:
             raise AppError(
@@ -387,12 +390,21 @@ class DynamoBookingStore:
         r0["players"] = players
         r0["invited"] = invited
         self._res.put_item(Item=_ddb_write(cast("dict[str, Any]", r0)))
-        if str(r0.get("visibility", "")) == "public":
-            m = self.get_public_match(rid)
-            if m:
-                m["players"] = players
-                self._pub.put_item(Item=_ddb_write(cast("dict[str, Any]", m)))
+        if match:
+            match["players"] = players
+            self._pub.put_item(Item=_ddb_write(match))
         return r0
+
+    def _sync_reservation_players(self, rid: str, players: list[str]) -> None:
+        """Keep the host's reservation in step after someone joins or leaves its match."""
+        r0 = self.get_reservation(rid)
+        if not r0:
+            return
+        raw_inv = r0.get("invited", [])
+        invited = [str(x) for x in raw_inv] if isinstance(raw_inv, list) else []
+        r0["players"] = list(players)
+        r0["invited"] = [x for x in invited if x in players]
+        self._res.put_item(Item=_ddb_write(r0))
 
     def join_match(self, sub: str, match_id: str) -> PublicMatchResponse:
         m = self.get_public_match(match_id)
@@ -419,6 +431,7 @@ class DynamoBookingStore:
         players.append(sub)
         m["players"] = players
         self._pub.put_item(Item=_ddb_write(cast("dict[str, Any]", m)))
+        self._sync_reservation_players(match_id, players)
         return PublicMatchResponse(
             id=str(m["id"]),
             venueId=str(m.get("venueId", "")),
@@ -458,6 +471,7 @@ class DynamoBookingStore:
         players = [p for p in players if p != sub]
         m["players"] = players
         self._pub.put_item(Item=_ddb_write(cast("dict[str, Any]", m)))
+        self._sync_reservation_players(match_id, players)
         return PublicMatchResponse(
             id=str(m["id"]),
             venueId=str(m.get("venueId", "")),

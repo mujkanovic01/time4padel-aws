@@ -318,7 +318,10 @@ class JsonBookingStore:
                 "Only the host can invite players",
                 status_code=status.HTTP_403_FORBIDDEN,
             )
-        raw_pl = r0.get("players", [])
+        # Players can join a public match directly, so its own list is the one to extend.
+        is_public = str(r0.get("visibility", "")) == "public"
+        match = self.get_public_match(rid) if is_public else None
+        raw_pl = (match or r0).get("players", [])
         players: list[str] = [str(p) for p in raw_pl] if isinstance(raw_pl, list) else []
         if len(players) >= 4:
             raise AppError(
@@ -344,14 +347,22 @@ class JsonBookingStore:
                 invited.append(uid)
         r0["players"] = players
         r0["invited"] = invited
-        if str(r0.get("visibility", "")) == "public":
-            m = self.get_public_match(rid)
-            if m:
-                m["players"] = players
         self._save_res()
-        if str(r0.get("visibility", "")) == "public":
+        if match:
+            match["players"] = list(players)
             self._save_public()
         return r0
+
+    def _sync_reservation_players(self, rid: str, players: list[str]) -> None:
+        """Keep the host's reservation in step after someone joins or leaves its match."""
+        r0 = self.get_reservation(rid)
+        if not r0:
+            return
+        raw_inv = r0.get("invited", [])
+        invited = [str(x) for x in raw_inv] if isinstance(raw_inv, list) else []
+        r0["players"] = list(players)
+        r0["invited"] = [x for x in invited if x in players]
+        self._save_res()
 
     def join_match(self, sub: str, match_id: str) -> PublicMatchResponse:
         m = self.get_public_match(match_id)
@@ -378,6 +389,7 @@ class JsonBookingStore:
         players.append(sub)
         m["players"] = players
         self._save_public()
+        self._sync_reservation_players(match_id, players)
         return PublicMatchResponse(
             id=str(m["id"]),
             venueId=str(m.get("venueId", "")),
@@ -417,6 +429,7 @@ class JsonBookingStore:
         players = [p for p in players if p != sub]
         m["players"] = players
         self._save_public()
+        self._sync_reservation_players(match_id, players)
         return PublicMatchResponse(
             id=str(m["id"]),
             venueId=str(m.get("venueId", "")),
