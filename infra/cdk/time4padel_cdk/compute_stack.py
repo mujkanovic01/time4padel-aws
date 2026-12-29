@@ -138,6 +138,7 @@ class Time4padelComputeStack(Stack):
             data_stack.venues_table,
         ]:
             t.grant_read_write_data(bookings_fn)
+        data_stack.profiles_table.grant_read_data(bookings_fn)
 
         admin_env = {
             **common_env,

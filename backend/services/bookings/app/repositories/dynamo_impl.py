@@ -52,6 +52,7 @@ class DynamoBookingStore:
         self._res = ddb.Table(os.environ["DYNAMODB_RESERVATIONS_TABLE"])
         self._pub = ddb.Table(os.environ["DYNAMODB_PUBLIC_MATCHES_TABLE"])
         self._slot = ddb.Table(os.environ["DYNAMODB_SLOT_BLOCKS_TABLE"])
+        self._profiles = ddb.Table(os.environ["DYNAMODB_PROFILES_TABLE"])
 
     def _get_venue_raw(self, venue_id: str) -> dict[str, Any] | None:
         r = self._venues.get_item(Key={"venueId": venue_id})
@@ -407,6 +408,12 @@ class DynamoBookingStore:
         r0["players"] = list(players)
         r0["invited"] = [x for x in invited if x in players]
         self._res.put_item(Item=_ddb_write(r0))
+
+    def get_player_rank(self, sub: str) -> str | None:
+        item = self._profiles.get_item(Key={"userId": sub}).get("Item") or {}
+        profile = cast("dict[str, Any]", item.get("profile") or {})
+        rank = profile.get("rank")
+        return str(rank) if rank else None
 
     def join_match(self, sub: str, match_id: str) -> PublicMatchResponse:
         m = self.get_public_match(match_id)

@@ -27,6 +27,7 @@ class JsonBookingStore:
         self._epath = root / "existing_reservations.json"
         self._ppath = root / "public_matches.json"
         self._rpath = root / "reservations.json"
+        self._users_path = root.parent.parent / "users" / "mock_data" / "users.json"
 
         venues_raw: list[dict[str, Any]] = cast("list[dict[str, Any]]", read_json_file(self._vpath))
         self._venues: list[dict[str, Any]] = venues_raw
@@ -371,6 +372,11 @@ class JsonBookingStore:
         r0["players"] = list(players)
         r0["invited"] = [x for x in invited if x in players]
         self._save_res()
+
+    def get_player_rank(self, sub: str) -> str | None:
+        users = cast("dict[str, Any]", read_json_file(self._users_path))
+        rank = users.get("profiles", {}).get(sub, {}).get("rank")
+        return str(rank) if rank else None
 
     def join_match(self, sub: str, match_id: str) -> PublicMatchResponse:
         m = self.get_public_match(match_id)

@@ -150,8 +150,22 @@ class BookingService:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Match not found")
         return PublicMatchResponse.from_record(m)
 
+    def _require_rank(self, sub: str, match: Mapping[str, Any]) -> None:
+        rank = self._s.get_player_rank(sub)
+        if rank is None:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Set your rank before joining a match")
+        low, high = match["minRank"], match["maxRank"]
+        if not float(low) <= float(rank) <= float(high):
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN,
+                f"This match is for ranks {low} to {high}. Your rank is {rank}.",
+            )
+
     def join(self, current: CurrentUser, match_id: str) -> PublicMatchResponse:
-        _require_not_ended(self._s.get_public_match(match_id))
+        match = self._s.get_public_match(match_id)
+        _require_not_ended(match)
+        if match:
+            self._require_rank(current.sub, match)
         return self._s.join_match(current.sub, match_id)
 
     def leave(self, current: CurrentUser, match_id: str) -> PublicMatchResponse:
