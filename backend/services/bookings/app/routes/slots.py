@@ -1,3 +1,5 @@
+from datetime import date
+
 from fastapi import APIRouter, Depends, Query
 
 from app.dependencies import get_booking_service, get_current_user
@@ -15,14 +17,13 @@ router = APIRouter(prefix="/venues", tags=["slots"])
 def get_slots(
     venue_id: str,
     court_id: str,
-    day_offset: int = Query(
-        default=0,
-        description="0 = today",
-        ge=0,
-        le=30,
+    day: date | None = Query(default=None, alias="date", description="YYYY-MM-DD"),
+    day_offset: int | None = Query(
+        default=None,
+        description="Days from today; `date` is preferred",
         alias="dayOffset",
     ),
     _user: CurrentUser = Depends(get_current_user),
     svc: BookingService = Depends(get_booking_service),
 ) -> list[SlotItem]:
-    return svc.get_slots(venue_id, court_id, day_offset)
+    return svc.get_slots(venue_id, court_id, day, day_offset)

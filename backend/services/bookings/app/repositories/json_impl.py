@@ -8,12 +8,13 @@ from fastapi import status
 from app.domain.slots import ExistingBlock, OpenHours, build_slot_items, range_is_free
 from app.schemas import CreateReservationRequest, PublicMatchResponse, SlotItem
 from app.settings import BookingsSettings
+from time4padel_shared import clock
 from time4padel_shared.errors import AppError, AppErrorCode
 from time4padel_shared.persistence import persist_if_enabled, read_json_file
 
 
-def _vkey(venue_id: str, court_id: str, day_offset: int) -> str:
-    return f"{venue_id}:{court_id}:{day_offset}"
+def _vkey(venue_id: str, court_id: str, day: str) -> str:
+    return f"{venue_id}:{court_id}:{day}"
 
 
 class JsonBookingStore:
@@ -34,20 +35,22 @@ class JsonBookingStore:
         if not isinstance(ext, dict):
             self._existing: dict[str, list[dict[str, Any]]] = {}
         else:
-            self._existing = {str(k): list(v) for k, v in ext.items() if isinstance(v, list)}
+            self._existing = {
+                clock.dated_slot_key(str(k)): list(v) for k, v in ext.items() if isinstance(v, list)
+            }
 
         pm = read_json_file(self._ppath)
         if not isinstance(pm, list):
             self._public: list[dict[str, Any]] = []
         else:
-            self._public = [cast("dict[str, Any]", x) for x in pm if isinstance(x, dict)]
+            self._public = [clock.dated(x) for x in pm if isinstance(x, dict)]
 
         ur = read_json_file(self._rpath)
         if not isinstance(ur, dict) or "items" not in ur:
             self._res_items: list[dict[str, Any]] = []
         else:
             self._res_items = [
-                cast("dict[str, Any]", x) for x in ur.get("items", []) if isinstance(x, dict)
+                clock.dated(x) for x in ur.get("items", []) if isinstance(x, dict)
             ]
 
     def get_venue(self, venue_id: str) -> dict[str, Any] | None:
@@ -80,15 +83,15 @@ class JsonBookingStore:
         )
 
     def existing_key_blocks(
-        self, venue_id: str, court_id: str, day_offset: int
+        self, venue_id: str, court_id: str, day: str
     ) -> list[ExistingBlock]:
-        k = _vkey(venue_id, court_id, day_offset)
+        k = _vkey(venue_id, court_id, day)
         raw: list[dict[str, Any]] = [dict(b) for b in self._existing.get(k, [])]
         for m in self._public:
             if (
                 str(m.get("venueId")) == venue_id
                 and str(m.get("courtId")) == court_id
-                and int(m.get("dayOffset", 0) or 0) == day_offset
+                and m.get("date") == day
             ):
                 start = float(m.get("start", 0))
                 dur = int(m.get("durationMin", 0) or 0)
@@ -114,12 +117,12 @@ class JsonBookingStore:
         self,
         venue_id: str,
         court_id: str,
-        day_offset: int,
+        day: str,
         start: float,
         duration_min: int,
         by_kind: str,
     ) -> None:
-        k = _vkey(venue_id, court_id, day_offset)
+        k = _vkey(venue_id, court_id, day)
         self._existing.setdefault(k, []).append(
             {"start": start, "durationMin": duration_min, "by": by_kind},
         )
@@ -129,38 +132,38 @@ class JsonBookingStore:
         self,
         venue_id: str,
         court_id: str,
-        day_offset: int,
+        day: str,
     ) -> list[SlotItem] | None:
         oh = self.get_open_hours(venue_id)
         if not oh:
             return None
-        ex = self.existing_key_blocks(venue_id, court_id, day_offset)
-        return build_slot_items(oh, day_offset, ex)
+        ex = self.existing_key_blocks(venue_id, court_id, day)
+        return build_slot_items(oh, day, ex)
 
     def validate_range(
         self,
         venue_id: str,
         court_id: str,
-        day_offset: int,
+        day: str,
         start: float,
         duration_min: int,
     ) -> bool:
-        slots = self.build_slots(venue_id, court_id, day_offset)
+        slots = self.build_slots(venue_id, court_id, day)
         if slots is None:
             return False
         return range_is_free(slots, start, duration_min)
 
     def list_public_matches(
         self,
-        day_offset: int | None,
+        day: str | None,
         venue_id: str | None,
         min_rank: str | None,
         max_rank: str | None,
         player_in: str | None = None,
     ) -> list[dict[str, Any]]:
         out = list(self._public)
-        if day_offset is not None:
-            out = [m for m in out if int(m.get("dayOffset", -1)) == day_offset]
+        if day is not None:
+            out = [m for m in out if m.get("date") == day]
         if venue_id is not None:
             out = [m for m in out if str(m.get("venueId")) == venue_id]
         if min_rank is not None or max_rank is not None:
@@ -196,6 +199,8 @@ class JsonBookingStore:
         self,
         sub: str,
         body: CreateReservationRequest,
+        day: str,
+        price: int,
     ) -> dict[str, Any]:
         if not self.court_exists(body.venueId, body.courtId):
             raise AppError(
@@ -206,7 +211,7 @@ class JsonBookingStore:
         if not self.validate_range(
             body.venueId,
             body.courtId,
-            body.dayOffset,
+            day,
             body.start,
             body.durationMin,
         ):
@@ -224,7 +229,7 @@ class JsonBookingStore:
             "host": sub,
             "venueId": body.venueId,
             "courtId": body.courtId,
-            "dayOffset": body.dayOffset,
+            "date": day,
             "start": body.start,
             "durationMin": body.durationMin,
             "visibility": body.visibility,
@@ -232,14 +237,14 @@ class JsonBookingStore:
             "maxRank": body.maxRank,
             "invited": list(body.invited),
             "note": body.note,
-            "price": body.price,
+            "price": price,
             "players": players,
         }
         self._res_items.append(rec)
         self.add_existing_block(
             body.venueId,
             body.courtId,
-            body.dayOffset,
+            day,
             body.start,
             body.durationMin,
             by_kind,
@@ -249,7 +254,7 @@ class JsonBookingStore:
                 "id": rid,
                 "venueId": body.venueId,
                 "courtId": body.courtId,
-                "dayOffset": body.dayOffset,
+                "date": day,
                 "start": body.start,
                 "durationMin": body.durationMin,
                 "host": sub,
@@ -266,7 +271,10 @@ class JsonBookingStore:
 
     def list_my_reservations(self, sub: str) -> list[dict[str, Any]]:
         return [
-            r for r in self._res_items if str(r.get("user_id")) == sub or str(r.get("host")) == sub
+            r
+            for r in self._res_items
+            if str(r.get("user_id")) == sub
+            or (r.get("visibility") == "private" and sub in r.get("players", []))
         ]
 
     def get_reservation(self, rid: str) -> dict[str, Any] | None:
@@ -288,7 +296,7 @@ class JsonBookingStore:
         k = _vkey(
             str(r.get("venueId", "")),
             str(r.get("courtId", "")),
-            int(r.get("dayOffset", 0) or 0),
+            str(r.get("date", "")),
         )
         if k in self._existing:
             self._existing[k] = [
@@ -353,8 +361,8 @@ class JsonBookingStore:
             self._save_public()
         return r0
 
-    def _sync_reservation_players(self, rid: str, players: list[str]) -> None:
-        """Keep the host's reservation in step after someone joins or leaves its match."""
+    def set_reservation_players(self, rid: str, players: list[str]) -> None:
+        """Store who is playing, e.g. after someone joins or leaves."""
         r0 = self.get_reservation(rid)
         if not r0:
             return
@@ -389,20 +397,8 @@ class JsonBookingStore:
         players.append(sub)
         m["players"] = players
         self._save_public()
-        self._sync_reservation_players(match_id, players)
-        return PublicMatchResponse(
-            id=str(m["id"]),
-            venueId=str(m.get("venueId", "")),
-            courtId=str(m.get("courtId", "")),
-            dayOffset=int(m.get("dayOffset", 0) or 0),
-            start=float(m.get("start", 0) or 0),
-            durationMin=int(m.get("durationMin", 0) or 0),
-            host=str(m.get("host", "")),
-            players=players,
-            minRank=str(m.get("minRank", "3.0")),
-            maxRank=str(m.get("maxRank", "4.0")),
-            note=str(m.get("note", "")),
-        )
+        self.set_reservation_players(match_id, players)
+        return PublicMatchResponse.from_record(m)
 
     def leave_match(self, sub: str, match_id: str) -> PublicMatchResponse:
         m = self.get_public_match(match_id)
@@ -429,20 +425,8 @@ class JsonBookingStore:
         players = [p for p in players if p != sub]
         m["players"] = players
         self._save_public()
-        self._sync_reservation_players(match_id, players)
-        return PublicMatchResponse(
-            id=str(m["id"]),
-            venueId=str(m.get("venueId", "")),
-            courtId=str(m.get("courtId", "")),
-            dayOffset=int(m.get("dayOffset", 0) or 0),
-            start=float(m.get("start", 0) or 0),
-            durationMin=int(m.get("durationMin", 0) or 0),
-            host=str(m.get("host", "")),
-            players=players,
-            minRank=str(m.get("minRank", "3.0")),
-            maxRank=str(m.get("maxRank", "4.0")),
-            note=str(m.get("note", "")),
-        )
+        self.set_reservation_players(match_id, players)
+        return PublicMatchResponse.from_record(m)
 
     def _save_existing(self) -> None:
         persist_if_enabled(

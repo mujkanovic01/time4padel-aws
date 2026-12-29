@@ -12,9 +12,10 @@ Four independent **FastAPI** services intended for **AWS Lambda** + **API Gatewa
 
 ## Frontend from the backend (local)
 
-1. Build the frontend once. By default the gateway looks for it in a `time-for-padel` folder next to this repository:
+1. Clone the [frontend](https://github.com/mujkanovic01/time4padel) next to this repository, in a folder called `time-for-padel`, and build it:
 
    ```bash
+   git clone https://github.com/mujkanovic01/time4padel.git ../../time-for-padel
    cd ../../time-for-padel && npm install && npm run build
    ```
 
@@ -68,7 +69,7 @@ Set (or rely on the default) `TIME4PADEL_AUTH_MODE=dev`. The API does **not** ve
 
 Production uses `TIME4PADEL_AUTH_MODE=production` and validates Cognito access tokens; also set `TIME4PADEL_COGNITO_CLIENT_ID` and either `TIME4PADEL_COGNITO_ISSUER` or `TIME4PADEL_AWS_REGION` + `TIME4PADEL_COGNITO_USER_POOL_ID`.
 
-`POST /auth/signup`, `/auth/signin`, `/auth/refresh` return stub tokens in **dev**; in **production** they return `501` until you wire **Cognito Hosted UI** or `AdminInitiateAuth`.
+`POST /auth/signup`, `/auth/signin` and `/auth/refresh` return stub tokens in **dev** and use Cognito in **production**.
 
 ### Profile photos (S3)
 
@@ -78,14 +79,13 @@ Set `T4P_MEDIA_BUCKET` to a private bucket name so `POST /me/avatar/presign` and
 
 By default, mock data is in-memory (loaded at startup) with changes lost on restart. Set `TIME4PADEL_JSON_PERSIST=true` to write JSON files back under each service’s `mock_data/` when the repository mutates data.
 
-## Swapping `JsonRepository` for DynamoDB
+## Storage
 
-1. **Keep** request/response Pydantic models and `routes/`.
-2. **Keep** business rules in `services/`.
-3. **Replace** `repositories/json_impl.py` with `dynamodb_impl.py` that implements the same `protocols` (or inject an abstract repo interface).
-4. In `dependencies.py`, switch the `get_*_repo` / `get_*_service` factory to construct DynamoDB clients + new repos (constructor receives `boto3` resource, table name from env set by **CDK** later).
+Locally the services read the JSON files in `mock_data/`. With `T4P_PERSISTENCE=dynamodb`, as on AWS, they use DynamoDB. Both sit behind the same interface in each service's `repositories/`.
 
-`services/*/handler.py` stays `Mangum(app)` so no change is required for Lambda when the app is unchanged.
+## Sample data
+
+`scripts/seed_dynamodb.py` loads the sample players, venues and matches into DynamoDB. On AWS a scheduled Lambda (`services/admin/refresh_samples.py`) runs every night so there are always upcoming sample matches. It leaves real bookings alone.
 
 ## Lint & typecheck
 

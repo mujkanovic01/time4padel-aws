@@ -41,6 +41,18 @@ def delete_reservation(
     svc.delete_res(current, reservation_id)
 
 
+@router.post(
+    "/{reservation_id}/leave",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def leave_reservation(
+    reservation_id: str,
+    current: CurrentUser = Depends(get_current_user),
+    svc: BookingService = Depends(get_booking_service),
+) -> None:
+    svc.leave_res(current, reservation_id)
+
+
 @router.get(
     "/{reservation_id}",
     response_model=ReservationResponse,

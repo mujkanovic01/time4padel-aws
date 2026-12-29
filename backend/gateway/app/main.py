@@ -1,8 +1,4 @@
-"""
-Serves the built React app and forwards /api/* to the API services.
-
-Expects users on 8001, venues on 8002, bookings on 8003, admin on 8004. This app on 9000.
-"""
+"""Forwards /api/* to the services and, when run locally, serves the built frontend."""
 
 import os
 import re
@@ -95,9 +91,7 @@ def _forward_headers(request: Request) -> dict[str, str]:
 
 app = FastAPI(title="Time4Padel local gateway", lifespan=lifespan)
 
-# Vite (localhost) → API Gateway is cross-origin; upstream service Lambdas do not send CORS
-# headers on their JSON. Without these, the browser blocks the response even if the API succeeds.
-# HTTP API CORS settings do not always merge onto Lambda proxy responses; middleware is reliable.
+# The services send no CORS headers, so the gateway adds them.
 _cors_raw = (os.environ.get("TIME4PADEL_CORS_ORIGINS") or "*").strip()
 _cors_origins = (
     ["*"] if _cors_raw == "*" else [o.strip() for o in _cors_raw.split(",") if o.strip()]

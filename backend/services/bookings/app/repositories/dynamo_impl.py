@@ -9,7 +9,7 @@ from decimal import Decimal
 from typing import Any, cast
 
 import boto3
-from boto3.dynamodb.conditions import Key
+from boto3.dynamodb.conditions import Attr
 from fastapi import status
 
 from app.domain.slots import ExistingBlock, OpenHours, build_slot_items, range_is_free
@@ -18,8 +18,8 @@ from app.settings import BookingsSettings
 from time4padel_shared.errors import AppError, AppErrorCode
 
 
-def _vkey(venue_id: str, court_id: str, day_offset: int) -> str:
-    return f"{venue_id}:{court_id}:{day_offset}"
+def _vkey(venue_id: str, court_id: str, day: str) -> str:
+    return f"{venue_id}:{court_id}:{day}"
 
 
 def _plain(obj: object) -> object:
@@ -91,9 +91,9 @@ class DynamoBookingStore:
         )
 
     def existing_key_blocks(
-        self, venue_id: str, court_id: str, day_offset: int
+        self, venue_id: str, court_id: str, day: str
     ) -> list[ExistingBlock]:
-        k = _vkey(venue_id, court_id, day_offset)
+        k = _vkey(venue_id, court_id, day)
         r = self._slot.get_item(Key={"slotKey": k})
         it = r.get("Item")
         if not it:
@@ -119,12 +119,12 @@ class DynamoBookingStore:
         self,
         venue_id: str,
         court_id: str,
-        day_offset: int,
+        day: str,
         start: float,
         duration_min: int,
         by_kind: str,
     ) -> None:
-        k = _vkey(venue_id, court_id, day_offset)
+        k = _vkey(venue_id, court_id, day)
         r = self._slot.get_item(Key={"slotKey": k})
         it = r.get("Item")
         blocks: list[dict[str, Any]] = []
@@ -141,23 +141,23 @@ class DynamoBookingStore:
         self,
         venue_id: str,
         court_id: str,
-        day_offset: int,
+        day: str,
     ) -> list[SlotItem] | None:
         oh = self.get_open_hours(venue_id)
         if not oh:
             return None
-        ex = self.existing_key_blocks(venue_id, court_id, day_offset)
-        return build_slot_items(oh, day_offset, ex)
+        ex = self.existing_key_blocks(venue_id, court_id, day)
+        return build_slot_items(oh, day, ex)
 
     def validate_range(
         self,
         venue_id: str,
         court_id: str,
-        day_offset: int,
+        day: str,
         start: float,
         duration_min: int,
     ) -> bool:
-        slots = self.build_slots(venue_id, court_id, day_offset)
+        slots = self.build_slots(venue_id, court_id, day)
         if slots is None:
             return False
         return range_is_free(slots, start, duration_min)
@@ -177,15 +177,15 @@ class DynamoBookingStore:
 
     def list_public_matches(
         self,
-        day_offset: int | None,
+        day: str | None,
         venue_id: str | None,
         min_rank: str | None,
         max_rank: str | None,
         player_in: str | None = None,
     ) -> list[dict[str, Any]]:
         out = self._scan_public_all()
-        if day_offset is not None:
-            out = [m for m in out if int(m.get("dayOffset", -1)) == day_offset]
+        if day is not None:
+            out = [m for m in out if m.get("date") == day]
         if venue_id is not None:
             out = [m for m in out if str(m.get("venueId")) == venue_id]
         if min_rank is not None or max_rank is not None:
@@ -222,6 +222,8 @@ class DynamoBookingStore:
         self,
         sub: str,
         body: CreateReservationRequest,
+        day: str,
+        price: int,
     ) -> dict[str, Any]:
         if not self.court_exists(body.venueId, body.courtId):
             raise AppError(
@@ -232,7 +234,7 @@ class DynamoBookingStore:
         if not self.validate_range(
             body.venueId,
             body.courtId,
-            body.dayOffset,
+            day,
             body.start,
             body.durationMin,
         ):
@@ -250,7 +252,7 @@ class DynamoBookingStore:
             "host": sub,
             "venueId": body.venueId,
             "courtId": body.courtId,
-            "dayOffset": body.dayOffset,
+            "date": day,
             "start": body.start,
             "durationMin": body.durationMin,
             "visibility": body.visibility,
@@ -258,14 +260,14 @@ class DynamoBookingStore:
             "maxRank": body.maxRank,
             "invited": list(body.invited),
             "note": body.note,
-            "price": body.price,
+            "price": price,
             "players": players,
         }
         self._res.put_item(Item=_ddb_write(rec))
         self.add_existing_block(
             body.venueId,
             body.courtId,
-            body.dayOffset,
+            day,
             body.start,
             body.durationMin,
             by_kind,
@@ -275,7 +277,7 @@ class DynamoBookingStore:
                 "id": rid,
                 "venueId": body.venueId,
                 "courtId": body.courtId,
-                "dayOffset": body.dayOffset,
+                "date": day,
                 "start": body.start,
                 "durationMin": body.durationMin,
                 "host": sub,
@@ -290,11 +292,11 @@ class DynamoBookingStore:
     def list_my_reservations(self, sub: str) -> list[dict[str, Any]]:
         items: list[dict[str, Any]] = []
         kwargs: dict[str, Any] = {
-            "IndexName": "userIdIndex",
-            "KeyConditionExpression": Key("user_id").eq(sub),
+            "FilterExpression": Attr("user_id").eq(sub)
+            | (Attr("visibility").eq("private") & Attr("players").contains(sub)),
         }
         while True:
-            r = self._res.query(**kwargs)
+            r = self._res.scan(**kwargs)
             for x in r.get("Items", []):
                 items.append(cast("dict[str, Any]", _plain(x)))
             lek = r.get("LastEvaluatedKey")
@@ -321,7 +323,7 @@ class DynamoBookingStore:
         k = _vkey(
             str(r0.get("venueId", "")),
             str(r0.get("courtId", "")),
-            int(r0.get("dayOffset", 0) or 0),
+            str(r0.get("date", "")),
         )
         r = self._slot.get_item(Key={"slotKey": k})
         it = r.get("Item")
@@ -395,8 +397,8 @@ class DynamoBookingStore:
             self._pub.put_item(Item=_ddb_write(match))
         return r0
 
-    def _sync_reservation_players(self, rid: str, players: list[str]) -> None:
-        """Keep the host's reservation in step after someone joins or leaves its match."""
+    def set_reservation_players(self, rid: str, players: list[str]) -> None:
+        """Store who is playing, e.g. after someone joins or leaves."""
         r0 = self.get_reservation(rid)
         if not r0:
             return
@@ -431,20 +433,8 @@ class DynamoBookingStore:
         players.append(sub)
         m["players"] = players
         self._pub.put_item(Item=_ddb_write(cast("dict[str, Any]", m)))
-        self._sync_reservation_players(match_id, players)
-        return PublicMatchResponse(
-            id=str(m["id"]),
-            venueId=str(m.get("venueId", "")),
-            courtId=str(m.get("courtId", "")),
-            dayOffset=int(m.get("dayOffset", 0) or 0),
-            start=float(m.get("start", 0) or 0),
-            durationMin=int(m.get("durationMin", 0) or 0),
-            host=str(m.get("host", "")),
-            players=players,
-            minRank=str(m.get("minRank", "3.0")),
-            maxRank=str(m.get("maxRank", "4.0")),
-            note=str(m.get("note", "")),
-        )
+        self.set_reservation_players(match_id, players)
+        return PublicMatchResponse.from_record(m)
 
     def leave_match(self, sub: str, match_id: str) -> PublicMatchResponse:
         m = self.get_public_match(match_id)
@@ -471,17 +461,5 @@ class DynamoBookingStore:
         players = [p for p in players if p != sub]
         m["players"] = players
         self._pub.put_item(Item=_ddb_write(cast("dict[str, Any]", m)))
-        self._sync_reservation_players(match_id, players)
-        return PublicMatchResponse(
-            id=str(m["id"]),
-            venueId=str(m.get("venueId", "")),
-            courtId=str(m.get("courtId", "")),
-            dayOffset=int(m.get("dayOffset", 0) or 0),
-            start=float(m.get("start", 0) or 0),
-            durationMin=int(m.get("durationMin", 0) or 0),
-            host=str(m.get("host", "")),
-            players=players,
-            minRank=str(m.get("minRank", "3.0")),
-            maxRank=str(m.get("maxRank", "4.0")),
-            note=str(m.get("note", "")),
-        )
+        self.set_reservation_players(match_id, players)
+        return PublicMatchResponse.from_record(m)

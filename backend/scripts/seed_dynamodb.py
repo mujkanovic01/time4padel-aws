@@ -1,14 +1,5 @@
 #!/usr/bin/env python3
-"""
-Load mock JSON into DynamoDB tables (for first deploy or local DynamoDB).
-
-Expects (see compute stack) environment variables, e.g.:
-  DYNAMODB_PROFILES_TABLE, DYNAMODB_FRIENDS_TABLE, DYNAMODB_RANKS_TABLE,
-  DYNAMODB_VENUES_TABLE, DYNAMODB_RESERVATIONS_TABLE, DYNAMODB_PUBLIC_MATCHES_TABLE,
-  DYNAMODB_SLOT_BLOCKS_TABLE
-
-  T4P_MEDIA_BUCKET (optional; uploads venue hero images from mock_data/venue_heroes/ or URLs)
-"""
+"""Command-line entry for seed_core. Needs the DYNAMODB_*_TABLE environment variables."""
 
 from __future__ import annotations
 

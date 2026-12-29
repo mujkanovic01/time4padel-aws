@@ -9,12 +9,7 @@ from constructs import Construct
 
 
 class Time4padelFrontendStack(Stack):
-    """
-    Static website bucket for time4padel (Vite dist). Upload with `time-for-padel/deploy.sh`.
-
-    When use_cloudfront is True (default): private bucket + CloudFront (HTTPS, SPA routing).
-    When False: public S3 website endpoint (HTTP only); simpler and slightly cheaper.
-    """
+    """S3 bucket for the built frontend, behind CloudFront unless use_cloudfront is False."""
 
     def __init__(
         self,

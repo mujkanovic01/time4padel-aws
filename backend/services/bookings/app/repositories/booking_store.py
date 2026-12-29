@@ -15,35 +15,35 @@ class BookingStore(Protocol):
     def get_open_hours(self, venue_id: str) -> OpenHours | None: ...
 
     def existing_key_blocks(
-        self, venue_id: str, court_id: str, day_offset: int
+        self, venue_id: str, court_id: str, day: str
     ) -> list[ExistingBlock]: ...
 
     def add_existing_block(
         self,
         venue_id: str,
         court_id: str,
-        day_offset: int,
+        day: str,
         start: float,
         duration_min: int,
         by_kind: str,
     ) -> None: ...
 
     def build_slots(
-        self, venue_id: str, court_id: str, day_offset: int
+        self, venue_id: str, court_id: str, day: str
     ) -> list[SlotItem] | None: ...
 
     def validate_range(
         self,
         venue_id: str,
         court_id: str,
-        day_offset: int,
+        day: str,
         start: float,
         duration_min: int,
     ) -> bool: ...
 
     def list_public_matches(
         self,
-        day_offset: int | None,
+        day: str | None,
         venue_id: str | None,
         min_rank: str | None,
         max_rank: str | None,
@@ -52,7 +52,9 @@ class BookingStore(Protocol):
 
     def get_public_match(self, match_id: str) -> dict[str, Any] | None: ...
 
-    def create_reservation(self, sub: str, body: CreateReservationRequest) -> dict[str, Any]: ...
+    def create_reservation(
+        self, sub: str, body: CreateReservationRequest, day: str, price: int
+    ) -> dict[str, Any]: ...
 
     def list_my_reservations(self, sub: str) -> list[dict[str, Any]]: ...
 
@@ -63,6 +65,8 @@ class BookingStore(Protocol):
     def add_invited_to_reservation(
         self, sub: str, rid: str, add_ids: list[str]
     ) -> dict[str, Any]: ...
+
+    def set_reservation_players(self, rid: str, players: list[str]) -> None: ...
 
     def join_match(self, sub: str, match_id: str) -> PublicMatchResponse: ...
 

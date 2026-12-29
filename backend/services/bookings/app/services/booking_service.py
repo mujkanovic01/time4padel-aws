@@ -1,3 +1,7 @@
+from collections.abc import Mapping
+from datetime import date, timedelta
+from typing import Any
+
 from fastapi import HTTPException, status
 
 from app.repositories.booking_store import BookingStore
@@ -8,38 +12,35 @@ from app.schemas import (
     ReservationResponse,
     SlotItem,
 )
+from time4padel_shared import clock
 from time4padel_shared.models.user import CurrentUser
 
-
-def _as_str_list(val: object) -> list[str]:
-    if not isinstance(val, list):
-        return []
-    return [str(p) for p in val]
+MAX_DAYS_AHEAD = 30
 
 
-def _as_res(d: object) -> ReservationResponse:
-    o = d if isinstance(d, dict) else {}
-    p = o.get("players", [])
-    pl = [str(x) for x in p] if isinstance(p, list) else []
-    return ReservationResponse(
-        id=str(o.get("id", "")),
-        user_id=str(o.get("user_id", "")),
-        host=str(o.get("host", "")),
-        venueId=str(o.get("venueId", "")),
-        courtId=str(o.get("courtId", "")),
-        dayOffset=int(o.get("dayOffset", 0) or 0),
-        start=float(o.get("start", 0) or 0),
-        durationMin=int(o.get("durationMin", 0) or 0),
-        visibility=str(o.get("visibility", "private")),
-        minRank=(None if o.get("minRank") is None else str(o.get("minRank"))),
-        maxRank=(None if o.get("maxRank") is None else str(o.get("maxRank"))),
-        invited=(
-            [str(x) for x in o.get("invited", [])] if isinstance(o.get("invited"), list) else []
-        ),
-        note=str(o.get("note", "")),
-        price=int(o.get("price", 0) or 0),
-        players=pl,
+def _bookable_day(day: date | None, day_offset: int | None) -> str:
+    """The requested date, given directly or as days from today."""
+    today = clock.today()
+    if day is None:
+        if day_offset is None:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Choose a date")
+        if not 0 <= day_offset <= MAX_DAYS_AHEAD:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "This date can't be booked")
+        day = today + timedelta(days=day_offset)
+    if not today <= day <= today + timedelta(days=MAX_DAYS_AHEAD):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "This date can't be booked")
+    return day.isoformat()
+
+
+def _ended(record: Mapping[str, Any]) -> bool:
+    return clock.has_ended(
+        str(record["date"]), float(record["start"]), int(record["durationMin"])
     )
+
+
+def _require_not_ended(record: Mapping[str, Any] | None) -> None:
+    if record and _ended(record):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "This match is already over")
 
 
 class BookingService:
@@ -50,37 +51,53 @@ class BookingService:
         self,
         venue_id: str,
         court_id: str,
-        day_offset: int,
+        day: date | None,
+        day_offset: int | None,
     ) -> list[SlotItem]:
         if not self._s.court_exists(venue_id, court_id):
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Venue or court not found",
             )
-        out = self._s.build_slots(venue_id, court_id, day_offset)
+        out = self._s.build_slots(venue_id, court_id, _bookable_day(day, day_offset))
         if out is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Venue not found")
         return out
+
+    def _price(self, venue_id: str, duration_min: int) -> int:
+        venue = self._s.get_venue(venue_id)
+        if not venue:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Unknown venue or court")
+        price = venue["prices"].get(str(duration_min))
+        if price is None:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "This duration can't be booked")
+        return int(price)
 
     def create_res(
         self,
         current: CurrentUser,
         body: CreateReservationRequest,
     ) -> ReservationResponse:
-        d = self._s.create_reservation(current.sub, body)
-        return _as_res(d)
+        day = _bookable_day(body.date, body.dayOffset)
+        price = self._price(body.venueId, body.durationMin)
+        return ReservationResponse.from_record(
+            self._s.create_reservation(current.sub, body, day, price)
+        )
 
     def list_mine(self, current: CurrentUser) -> list[ReservationResponse]:
-        return [_as_res(d) for d in self._s.list_my_reservations(current.sub)]
+        """Bookings the player made, and private ones they were invited to."""
+        return [
+            ReservationResponse.from_record(d) for d in self._s.list_my_reservations(current.sub)
+        ]
 
     def get_res(self, current: CurrentUser, rid: str) -> ReservationResponse:
         d = self._s.get_reservation(rid)
-        if not d or (str(d.get("user_id")) != current.sub and str(d.get("host")) != current.sub):
+        if not d or current.sub not in (d.get("user_id"), d.get("host"), *d.get("players", [])):
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Reservation not found",
             )
-        return _as_res(d)
+        return ReservationResponse.from_record(d)
 
     def delete_res(self, current: CurrentUser, rid: str) -> None:
         ok = self._s.delete_reservation(current.sub, rid)
@@ -90,57 +107,51 @@ class BookingService:
                 detail="Reservation not found",
             )
 
+    def leave_res(self, current: CurrentUser, rid: str) -> None:
+        """Turn down or leave a private booking. Public ones are left through their match."""
+        d = self._s.get_reservation(rid)
+        if (
+            not d
+            or d.get("visibility") != "private"
+            or d.get("host") == current.sub
+            or current.sub not in d.get("players", [])
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Reservation not found",
+            )
+        self._s.set_reservation_players(rid, [p for p in d["players"] if p != current.sub])
+
     def list_matches(
         self,
-        day_offset: int | None,
+        day: str | None,
         venue_id: str | None,
         min_rank: str | None,
         max_rank: str | None,
         player_in: str | None = None,
     ) -> list[PublicMatchResponse]:
+        """Matches still to be played; with `player_in`, also that player's past ones."""
         raw = self._s.list_public_matches(
-            day_offset=day_offset,
+            day=day,
             venue_id=venue_id,
             min_rank=min_rank,
             max_rank=max_rank,
             player_in=player_in,
         )
         return [
-            PublicMatchResponse(
-                id=str(m.get("id", "")),
-                venueId=str(m.get("venueId", "")),
-                courtId=str(m.get("courtId", "")),
-                dayOffset=int(m.get("dayOffset", 0) or 0),
-                start=float(m.get("start", 0) or 0),
-                durationMin=int(m.get("durationMin", 0) or 0),
-                host=str(m.get("host", "")),
-                players=_as_str_list(m.get("players")),
-                minRank=str(m.get("minRank", "3.0")),
-                maxRank=str(m.get("maxRank", "4.0")),
-                note=str(m.get("note", "")),
-            )
+            PublicMatchResponse.from_record(m)
             for m in raw
+            if player_in is not None or not _ended(m)
         ]
 
     def get_match(self, match_id: str) -> PublicMatchResponse:
         m = self._s.get_public_match(match_id)
         if not m:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Match not found")
-        return PublicMatchResponse(
-            id=str(m.get("id", "")),
-            venueId=str(m.get("venueId", "")),
-            courtId=str(m.get("courtId", "")),
-            dayOffset=int(m.get("dayOffset", 0) or 0),
-            start=float(m.get("start", 0) or 0),
-            durationMin=int(m.get("durationMin", 0) or 0),
-            host=str(m.get("host", "")),
-            players=_as_str_list(m.get("players")),
-            minRank=str(m.get("minRank", "3.0")),
-            maxRank=str(m.get("maxRank", "4.0")),
-            note=str(m.get("note", "")),
-        )
+        return PublicMatchResponse.from_record(m)
 
     def join(self, current: CurrentUser, match_id: str) -> PublicMatchResponse:
+        _require_not_ended(self._s.get_public_match(match_id))
         return self._s.join_match(current.sub, match_id)
 
     def leave(self, current: CurrentUser, match_id: str) -> PublicMatchResponse:
@@ -152,5 +163,7 @@ class BookingService:
         rid: str,
         body: AddInvitedToReservationRequest,
     ) -> ReservationResponse:
-        d = self._s.add_invited_to_reservation(current.sub, rid, list(body.addInvited))
-        return _as_res(d)
+        _require_not_ended(self._s.get_reservation(rid))
+        return ReservationResponse.from_record(
+            self._s.add_invited_to_reservation(current.sub, rid, list(body.addInvited))
+        )

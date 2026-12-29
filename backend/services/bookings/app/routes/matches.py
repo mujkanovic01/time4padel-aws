@@ -1,3 +1,5 @@
+from datetime import date
+
 from fastapi import APIRouter, Depends, Query
 
 from app.dependencies import get_booking_service, get_current_user
@@ -10,25 +12,20 @@ router = APIRouter(prefix="/matches", tags=["matches"])
 
 @router.get("", response_model=list[PublicMatchResponse])
 def list_matches(
-    day_offset: int | None = Query(
-        default=None,
-        ge=0,
-        le=30,
-        alias="dayOffset",
-    ),
+    day: date | None = Query(default=None, alias="date", description="YYYY-MM-DD"),
     venue_id: str | None = Query(default=None, alias="venueId"),
     min_rank: str | None = Query(default=None, alias="minRank"),
     max_rank: str | None = Query(default=None, alias="maxRank"),
     player_in: str | None = Query(
         default=None,
-        description="List matches that include this player id in the players list",
+        description="List matches that include this player id, past ones too",
         alias="playerIn",
     ),
     _user: CurrentUser = Depends(get_current_user),
     svc: BookingService = Depends(get_booking_service),
 ) -> list[PublicMatchResponse]:
     return svc.list_matches(
-        day_offset=day_offset,
+        day=day.isoformat() if day else None,
         venue_id=venue_id,
         min_rank=min_rank,
         max_rank=max_rank,

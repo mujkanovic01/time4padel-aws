@@ -1,9 +1,10 @@
 """Slot grid logic (from time4padel buildSlots / rangeIsFree)."""
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date
 
 from app.schemas import SlotItem
+from time4padel_shared import clock
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,18 +24,15 @@ def compare_ranks(a: str, b: str) -> float:
     return float(a) - float(b)
 
 
-def _now_hour() -> float:
-    now = datetime.now()
-    return now.hour + now.minute / 60.0
-
-
 def build_slot_items(
     open_hours: OpenHours,
-    day_offset: int,
+    day: str,
     existing: list[ExistingBlock],
 ) -> list[SlotItem]:
     o, c = open_hours.open, open_hours.close
-    now_h = _now_hour()
+    now = clock.now()
+    now_h = now.hour + now.minute / 60.0
+    slot_day, today = date.fromisoformat(day), now.date()
     out: list[SlotItem] = []
     h = o
     while h < c:
@@ -45,7 +43,7 @@ def build_slot_items(
             if h < r_end and end > r.start:
                 state = "taken"
                 break
-        if day_offset == 0 and h < now_h:
+        if slot_day < today or (slot_day == today and h < now_h):
             state = "closed"
         out.append(SlotItem(h=h, end=end, state=state))
         h += 0.5

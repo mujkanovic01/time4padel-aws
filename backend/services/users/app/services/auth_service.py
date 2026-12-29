@@ -77,11 +77,7 @@ class AuthService:
         pool_id = self._s.cognito_user_pool_id
         if not pool_id:
             return self._not_implemented()
-        # No SignUp: use AdminCreateUser with MessageAction=SUPPRESS so Cognito does not email
-        # verification codes. A temporary password satisfies the API; we immediately replace
-        # it with the user-chosen password via AdminSetUserPassword.
-        # Usernames are not email-shaped (pool uses email as a sign-in alias); prefer nickname
-        # from onboarding and fall back to a UUID.
+        # AdminCreateUser with SUPPRESS skips the verification email.
         desired = _sanitize_username(body.nickname)
         attempts: list[str] = []
         if desired:

@@ -7,6 +7,8 @@ from aws_cdk import Duration, Stack
 from aws_cdk import (
     aws_apigatewayv2 as apigwv2,
     aws_apigatewayv2_integrations as apigwv2_integrations,
+    aws_events as events,
+    aws_events_targets as events_targets,
     aws_iam as iam,
     aws_lambda as _lambda,
 )
@@ -142,16 +144,14 @@ class Time4padelComputeStack(Stack):
             "T4P_SEED_USERS_MOCK_DIR": "/var/task/seed_mock/users",
             "T4P_SEED_BOOKINGS_MOCK_DIR": "/var/task/seed_mock/bookings",
         }
+        admin_code = _lambda.Code.from_asset(backend, bundling=_bundle_admin_service())
         admin_fn = _lambda.Function(
             self,
             "Time4padelAdminFn",
             runtime=_lambda.Runtime.PYTHON_3_12,
             architecture=_lambda.Architecture.ARM_64,
             handler="handler.handler",
-            code=_lambda.Code.from_asset(
-                backend,
-                bundling=_bundle_admin_service(),
-            ),
+            code=admin_code,
             timeout=Duration.seconds(120),
             memory_size=512,
             environment=admin_env,
@@ -167,6 +167,26 @@ class Time4padelComputeStack(Stack):
         ]:
             t.grant_read_write_data(admin_fn)
         data_stack.media_bucket.grant_read_write(admin_fn)
+
+        refresh_fn = _lambda.Function(
+            self,
+            "Time4padelRefreshSamplesFn",
+            runtime=_lambda.Runtime.PYTHON_3_12,
+            architecture=_lambda.Architecture.ARM_64,
+            handler="refresh_samples.handler",
+            code=admin_code,
+            timeout=Duration.seconds(60),
+            memory_size=256,
+            environment=admin_env,
+        )
+        data_stack.public_matches_table.grant_read_write_data(refresh_fn)
+        data_stack.slot_blocks_table.grant_read_write_data(refresh_fn)
+        events.Rule(
+            self,
+            "Time4padelRefreshSamplesDaily",
+            schedule=events.Schedule.cron(hour="2", minute="0"),
+            targets=[events_targets.LambdaFunction(refresh_fn)],
+        )
 
         users_furl = users_fn.add_function_url(
             auth_type=_lambda.FunctionUrlAuthType.NONE,

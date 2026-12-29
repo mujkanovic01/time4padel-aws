@@ -1,18 +1,4 @@
-"""
-Shared DynamoDB seed logic used by `seed_dynamodb.py` and the admin API.
-
-Venue hero images (S3):
-  Place files under services/bookings/mock_data/venue_heroes/ (or T4P_SEED_VENUE_HEROES_DIR),
-  named exactly like the venue id: v1.jpg, v2.png, … Supported extensions: jpg, jpeg, png, webp.
-  Recommended size: 1600x900 (16:9) or 1920x1080, ≤ ~500 KB for fast loads.
-
-  When T4P_MEDIA_BUCKET is set and upload_venue_heroes is True, local files are preferred; if
-  none exist for a venue, optional Unsplash URLs in _VENUE_HERO_FALLBACK_URLS are used.
-
-Slot blocks:
-  existing_reservations.json can hold extra Private blocks. Public blocks for board matches are
-  merged in from public_matches.json so you only author match times in one place.
-"""
+"""Loads the sample data into DynamoDB and S3."""
 
 from __future__ import annotations
 
@@ -24,6 +10,8 @@ from typing import Any
 from urllib.request import urlopen
 
 import boto3
+
+from time4padel_shared import clock
 
 # Used only when no local file exists under venue_heroes/{id}.{ext}.
 _VENUE_HERO_FALLBACK_URLS: dict[str, str] = {
@@ -70,49 +58,74 @@ def _local_hero_file(heroes_dir: Path, venue_id: str) -> Path | None:
     return None
 
 
-def _slot_key(venue_id: str, court_id: str, day_offset: int) -> str:
-    return f"{venue_id}:{court_id}:{day_offset}"
+def _slot_key(venue_id: str, court_id: str, day: str) -> str:
+    return f"{venue_id}:{court_id}:{day}"
 
 
-def merge_public_matches_into_slot_blocks(
-    existing: dict[str, Any],
-    public_matches: list[Any],
-) -> dict[str, list[dict[str, Any]]]:
-    """Merge board matches into slot blocks (Public).
+def _scan(table: Any) -> list[dict[str, Any]]:  # noqa: ANN401
+    items: list[dict[str, Any]] = []
+    kwargs: dict[str, Any] = {}
+    while True:
+        r = table.scan(**kwargs)
+        items += r.get("Items", [])
+        if not r.get("LastEvaluatedKey"):
+            return items
+        kwargs["ExclusiveStartKey"] = r["LastEvaluatedKey"]
 
-    Dedupes same start + duration on a court/day.
-    """
-    out: dict[str, list[dict[str, Any]]] = {
-        str(k): [dict(b) for b in v if isinstance(b, dict)]
-        for k, v in existing.items()
-        if isinstance(v, list)
-    }
 
-    def seen_key(bl: list[dict[str, Any]], start: float, dur: int) -> bool:
-        for b in bl:
-            same_start = float(b.get("start", -1.0)) == start
-            if same_start and int(b.get("durationMin", -1) or -1) == dur:
-                return True
-        return False
+def _block(booking: dict[str, Any]) -> dict[str, Any]:
+    by = "Private" if booking.get("visibility") == "private" else "Public"
+    return {"start": booking["start"], "durationMin": booking["durationMin"], "by": by}
 
-    for m in public_matches:
-        if not isinstance(m, dict):
+
+def _overlaps(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    a_start, b_start = float(a["start"]), float(b["start"])
+    a_end = a_start + float(a["durationMin"]) / 60
+    b_end = b_start + float(b["durationMin"]) / 60
+    return a_start < b_end and b_start < a_end
+
+
+def _sample_matches() -> list[dict[str, Any]]:
+    data = _load(_bookings_mock_dir() / "public_matches.json")
+    return data if isinstance(data, list) else []
+
+
+def _sample_id(match: dict[str, Any]) -> str:
+    """Copies of sample `m1` are stored as `m1-<date>`."""
+    return str(match["id"]).partition("-")[0]
+
+
+def refresh_sample_matches() -> int:
+    """Give every sample match a copy after today and return how many were added."""
+    ddb = boto3.resource("dynamodb")
+    board = ddb.Table(require_env("DYNAMODB_PUBLIC_MATCHES_TABLE"))
+    slots = ddb.Table(require_env("DYNAMODB_SLOT_BLOCKS_TABLE"))
+    today = clock.today().isoformat()
+    stored = _scan(board)
+    added = 0
+    for sample in _sample_matches():
+        copies = [m for m in stored if _sample_id(m) == sample["id"]]
+        for m in copies:
+            # A played match stays only if someone joined it, for their history.
+            if m["date"] < today and m["players"] == sample["players"]:
+                board.delete_item(Key={"id": m["id"]})
+        if any(m["date"] > today for m in copies):
             continue
-        vid = str(m.get("venueId", ""))
-        cid = str(m.get("courtId", ""))
-        if not vid or not cid:
+
+        match = clock.dated({**sample, "dayOffset": sample["dayOffset"] + 1})
+        match["id"] = f"{sample['id']}-{match['date']}"
+        key = {"slotKey": _slot_key(match["venueId"], match["courtId"], match["date"])}
+        taken = slots.get_item(Key=key).get("Item", {}).get("blocks", [])
+        if any(_overlaps(match, b) for b in taken):
             continue
-        day = int(m.get("dayOffset", 0) or 0)
-        k = _slot_key(vid, cid, day)
-        start = float(m.get("start", 0))
-        dur = int(m.get("durationMin", 0) or 0)
-        if dur <= 0:
-            continue
-        bl = out.setdefault(k, [])
-        if seen_key(bl, start, dur):
-            continue
-        bl.append({"start": start, "durationMin": dur, "by": "Public"})
-    return out
+        slots.update_item(
+            Key=key,
+            UpdateExpression="SET blocks = list_append(if_not_exists(blocks, :none), :new)",
+            ExpressionAttributeValues={":none": [], ":new": [_num(_block(match))]},
+        )
+        board.put_item(Item=_num(match))
+        added += 1
+    return added
 
 
 def _num(o: object) -> object:
@@ -190,13 +203,7 @@ def upload_venue_hero_images(
     *,
     dry_run: bool = False,
 ) -> list[dict[str, Any]]:
-    """
-    Upload hero image to s3://{bucket}/venues/{id}/hero.{ext} and set heroS3Key.
-
-    Prefers a local file from the venue heroes directory (see module docstring). Otherwise
-    uses _VENUE_HERO_FALLBACK_URLS when T4P_MEDIA_BUCKET is set. Without a bucket, returns
-    venues unchanged.
-    """
+    """Upload each venue photo to S3 and store its key on the venue."""
     bucket = (os.environ.get("T4P_MEDIA_BUCKET") or "").strip()
     if not bucket or dry_run:
         return venues
@@ -292,20 +299,22 @@ def run_seed_dynamodb(*, upload_venue_heroes: bool = True) -> None:
         item["venueId"] = vid
         t_v.put_item(Item=_num(item))
 
+    t_res = ddb.Table(require_env("DYNAMODB_RESERVATIONS_TABLE"))
+    t_pm = ddb.Table(require_env("DYNAMODB_PUBLIC_MATCHES_TABLE"))
+    sample_ids = {m["id"] for m in _sample_matches()}
+    booked = _scan(t_res) + [m for m in _scan(t_pm) if _sample_id(m) in sample_ids]
+
     t_s = ddb.Table(require_env("DYNAMODB_SLOT_BLOCKS_TABLE"))
     _clear_dynamodb_table_partition_only(t_s)
     ex = _load(book_m / "existing_reservations.json")
     if not isinstance(ex, dict):
         ex = {}
-    pm_raw = _load(book_m / "public_matches.json")
-    pm_list: list[Any] = pm_raw if isinstance(pm_raw, list) else []
-    merged_blocks = merge_public_matches_into_slot_blocks(ex, pm_list)
-    for k, bl in merged_blocks.items():
-        if not bl:
-            continue
-        t_s.put_item(Item={"slotKey": str(k), "blocks": _num(bl)})
+    blocks: dict[str, Any] = {clock.dated_slot_key(str(k)): list(v) for k, v in ex.items()}
+    for b in booked:
+        blocks.setdefault(_slot_key(b["venueId"], b["courtId"], b["date"]), []).append(_block(b))
+    for k, bl in blocks.items():
+        t_s.put_item(Item={"slotKey": k, "blocks": _num(bl)})
 
-    t_res = ddb.Table(require_env("DYNAMODB_RESERVATIONS_TABLE"))
     res_file = _load(book_m / "reservations.json")
     items: list[dict[str, Any]] = []
     if isinstance(res_file, dict) and isinstance(res_file.get("items"), list):
@@ -316,18 +325,7 @@ def run_seed_dynamodb(*, upload_venue_heroes: bool = True) -> None:
         rid = str(r.get("id", ""))
         if not rid:
             continue
-        t_res.put_item(Item=_num(r))
+        t_res.put_item(Item=_num(clock.dated(r)))
 
-    t_pm = ddb.Table(require_env("DYNAMODB_PUBLIC_MATCHES_TABLE"))
-    pm = _load(book_m / "public_matches.json")
-    if not isinstance(pm, list):
-        pm = []
-    for m in pm:
-        if not isinstance(m, dict):
-            continue
-        mid = str(m.get("id", ""))
-        if not mid:
-            continue
-        t_pm.put_item(Item=_num(m))
-
+    refresh_sample_matches()
     print("Seed completed.")
